@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.46 (2026-12-16) - Correctif : la mise à jour des serveurs Empyrion ne reste plus bloquée
+- Corrigé : Steam peut refuser le manifeste de la version installée (« Access Denied ») et SteamCMD annulait alors chaque mise à jour (steamcmd_exit_7 ou 8, « state 0x6 »). Après un premier échec, EAM met de côté le fichier appmanifest du serveur (copie .eam-bak) et relance avec vérification des fichiers : seuls les fichiers modifiés sont téléchargés, les sauvegardes, scénarios et mods ne sont pas touchés. Si tout échoue, l'ancien fichier est remis.
+
 ## 0.9.45 (2026-11-23) - Correctif critique : le serveur Empyrion ne gèle plus à cause du mod EAM
 - Corrigé : le mod EAM envoyait ses messages à EAM directement depuis le fil principal du jeu. Quand EAM ne lisait plus assez vite, tout le serveur se figeait (1 à 7 min), les playfields étaient tués et les joueurs déconnectés. Même cause pour « le jeu n'a pas répondu à temps » en cliquant sur un joueur.
 - Le mod ne fait plus aucun accès réseau sur le fil du jeu : les messages vont dans une file limitée, envoyée par un fil séparé avec un délai maximum de 10 s. Si EAM ne lit plus, le lien est coupé (EAM se reconnecte), le jeu n'attend jamais.

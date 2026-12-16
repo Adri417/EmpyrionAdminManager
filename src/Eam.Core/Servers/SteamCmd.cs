@@ -61,12 +61,23 @@ public sealed partial class SteamCmd(string steamCmdDir, HttpClient http)
                 var (code, success, lastError) = await RunAsync(args, progress, log, ct);
                 if (success) return ReadBuildId(installDir, appId);
                 if (attempt >= 3)
+                {
+                    RestoreManifest(installDir, appId, log);
                     throw new InvalidOperationException(lastError ?? $"steamcmd_exit_{code}");
+                }
                 log?.Invoke($"SteamCMD exited with code {code}, retrying ({attempt}/3)");
                 // "Failed to get manifest request code, 'Access Denied'" / "state 0x6": a stale SteamCMD cache or a
                 // half-done download from an earlier attempt. Start the next attempt from a clean state; for the
                 // last attempt, a brand new SteamCMD (a copy that is stuck can keep failing while a fresh one works).
                 ClearCaches(installDir, log);
+                if (attempt == 1)
+                {
+                    // Steam can refuse the manifest of the build that is installed (Access Denied), and SteamCMD
+                    // needs it to update. Without the appmanifest it checks the files on disk instead (validate):
+                    // only what changed is downloaded, nothing else of the server folder is touched.
+                    SetAsideManifest(installDir, appId, log);
+                    if (!args.Contains("validate")) args.Insert(args.Count - 1, "validate");
+                }
                 if (attempt == 2) await ReinstallAsync(progress, log, ct);
             }
         }
@@ -160,6 +171,32 @@ public sealed partial class SteamCmd(string steamCmdDir, HttpClient http)
         if (!File.Exists(manifest)) return null;
         var m = BuildIdRegex().Match(File.ReadAllText(manifest));
         return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>Moves the appmanifest of the installed build aside (appmanifest_X.acf.eam-bak). Public for tests.</summary>
+    public static void SetAsideManifest(string installDir, string appId, Action<string>? log)
+    {
+        var acf = Path.Combine(installDir, "steamapps", $"appmanifest_{appId}.acf");
+        try
+        {
+            if (!File.Exists(acf)) return;
+            File.Move(acf, acf + ".eam-bak", overwrite: true);
+            log?.Invoke("Set aside " + acf);
+        }
+        catch (Exception e) { log?.Invoke($"Could not set aside {acf}: {e.Message}"); }
+    }
+
+    /// <summary>Puts the set-aside appmanifest back if SteamCMD did not write a new one. Public for tests.</summary>
+    public static void RestoreManifest(string installDir, string appId, Action<string>? log)
+    {
+        var acf = Path.Combine(installDir, "steamapps", $"appmanifest_{appId}.acf");
+        try
+        {
+            if (File.Exists(acf) || !File.Exists(acf + ".eam-bak")) return;
+            File.Copy(acf + ".eam-bak", acf);
+            log?.Invoke("Restored " + acf);
+        }
+        catch (Exception e) { log?.Invoke($"Could not restore {acf}: {e.Message}"); }
     }
 
     /// <summary>Deletes this SteamCMD and downloads a fresh one (only SteamCMD's own folder is touched).</summary>

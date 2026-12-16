@@ -133,6 +133,24 @@ public class SteamCmdParseTests
     }
 
     [Fact]
+    public void SetsAsideAndRestoresManifest()
+    {
+        using var dir = new TempDir();
+        Directory.CreateDirectory(Path.Combine(dir.Path, "steamapps"));
+        var acf = Path.Combine(dir.Path, "steamapps", "appmanifest_530870.acf");
+        File.WriteAllText(acf, "\"buildid\"\t\t\"26660180\"");
+        SteamCmd.SetAsideManifest(dir.Path, "530870", null);
+        Assert.False(File.Exists(acf));
+        Assert.Null(SteamCmd.ReadBuildId(dir.Path));
+        SteamCmd.RestoreManifest(dir.Path, "530870", null);
+        Assert.Equal("26660180", SteamCmd.ReadBuildId(dir.Path));
+        // a manifest written by SteamCMD is never replaced by the old one
+        File.WriteAllText(acf, "\"buildid\"\t\t\"27413867\"");
+        SteamCmd.RestoreManifest(dir.Path, "530870", null);
+        Assert.Equal("27413867", SteamCmd.ReadBuildId(dir.Path));
+    }
+
+    [Fact]
     public void ReadsBuildIdFromManifest()
     {
         using var dir = new TempDir();
